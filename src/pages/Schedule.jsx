@@ -17,7 +17,7 @@ export default function Schedule({
 }) {
   const [petName, setPetName] = useState('');
   const [animal, setAnimal] = useState('');
-  const [size, setSize] = useState('');
+  const [responsibleName, setResponsibleName] = useState('');
   const [serviceId, setServiceId] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -49,7 +49,7 @@ export default function Schedule({
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    if (!petName || !animal || !size || !serviceId || !date || !time) {
+    if (!petName || !animal || !responsibleName || !serviceId || !date || !time) {
       showToast('Preencha todos os campos obrigatórios!', 'warning');
       return;
     }
@@ -66,7 +66,7 @@ export default function Schedule({
       userEmail: currentUser.email,
       petName,
       animal,
-      size,
+      responsibleName,
       serviceId,
       date,
       time,
@@ -80,7 +80,7 @@ export default function Schedule({
     // Reset Form
     setPetName('');
     setAnimal('');
-    setSize('');
+    setResponsibleName('');
     setServiceId('');
     setDate('');
     setTime('');
@@ -141,18 +141,15 @@ export default function Schedule({
             </div>
 
             <div className="form-group">
-              <label htmlFor="sched-size">Porte</label>
-              <select 
-                id="sched-size" 
-                required
-                value={size}
-                onChange={(e) => setSize(e.target.value)}
-              >
-                <option value="">Selecione...</option>
-                <option value="pequeno">Pequeno (até 10kg)</option>
-                <option value="medio">Médio (10-25kg)</option>
-                <option value="grande">Grande (acima de 25kg)</option>
-              </select>
+              <label htmlFor="sched-responsible">Portador Responsável</label>
+              <input 
+                type="text" 
+                id="sched-responsible" 
+                placeholder="Nome de quem levará o pet..." 
+                required 
+                value={responsibleName}
+                onChange={(e) => setResponsibleName(e.target.value)}
+              />
             </div>
 
             <div className="form-group">
@@ -233,7 +230,7 @@ export default function Schedule({
                     <div className="appointment-info">
                       <h4>{a.animal === 'cachorro' ? '🐕' : '🐈'} {a.petName}</h4>
                       <p><strong>{service ? service.name : a.serviceId}</strong></p>
-                      <p style={{ textTransform: 'capitalize' }}>Porte: {a.size}</p>
+                      <p>Portador: {a.responsibleName || a.size}</p>
                       <p className="appointment-date">📅 {formatDateStr(a.date)} às {a.time}</p>
                       {a.notes && <p style={{ fontStyle: 'italic', marginTop: '4px' }}>"{a.notes}"</p>}
                     </div>
