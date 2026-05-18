@@ -16,6 +16,14 @@ export default function Register({ onRegister, navigateTo, showToast }) {
       showToast('A senha precisa ter no mínimo 4 caracteres!', 'warning');
       return;
     }
+    if (!/[A-Z]/.test(password)) {
+      showToast('A senha deve conter pelo menos uma letra maiúscula!', 'warning');
+      return;
+    }
+    if (!/[!@#$%^&*(),.?":{}|<>\-_]/.test(password)) {
+      showToast('A senha deve conter pelo menos um caractere especial (ex: @, #, $, etc.)!', 'warning');
+      return;
+    }
     onRegister(name.trim(), email.trim(), phone.trim(), password);
   };
 
@@ -68,12 +76,15 @@ export default function Register({ onRegister, navigateTo, showToast }) {
               <input 
                 type="password" 
                 id="reg-password" 
-                placeholder="Crie uma senha" 
+                placeholder="Mín. 4 caracteres, 1 maiúscula, 1 caractere especial" 
                 minLength="4" 
                 required 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
+                Deve conter pelo menos 1 letra maiúscula e 1 caractere especial (ex: @, #, $, !).
+              </span>
             </div>
             <button type="submit" className="btn btn-primary btn-block">Cadastrar</button>
           </form>
