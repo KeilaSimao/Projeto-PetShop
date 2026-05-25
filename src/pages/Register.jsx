@@ -5,11 +5,12 @@ export default function Register({ onRegister, navigateTo, showToast }) {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !phone.trim() || !password) {
-      showToast('Preencha todos os campos obrigatórios!', 'warning');
+      showToast('Preencha todos os campos!', 'warning');
       return;
     }
     if (password.length < 4) {
@@ -24,7 +25,9 @@ export default function Register({ onRegister, navigateTo, showToast }) {
       showToast('A senha deve conter pelo menos um caractere especial (ex: @, #, $, etc.)!', 'warning');
       return;
     }
-    onRegister(name.trim(), email.trim(), phone.trim(), password);
+    setLoading(true);
+    await onRegister(name.trim(), email.trim(), phone.trim(), password);
+    setLoading(false);
   };
 
   return (
@@ -39,46 +42,45 @@ export default function Register({ onRegister, navigateTo, showToast }) {
           <form onSubmit={handleSubmit}>
             <div className="form-group">
               <label htmlFor="reg-name">Nome Completo</label>
-              <input 
-                type="text" 
-                id="reg-name" 
-                placeholder="Seu nome" 
-                required 
+              <input
+                type="text"
+                id="reg-name"
+                placeholder="Seu nome"
+                required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
             <div className="form-group">
               <label htmlFor="reg-email">Email</label>
-              <input 
-                type="email" 
-                id="reg-email" 
-                placeholder="seu@email.com" 
-                required 
+              <input
+                type="email"
+                id="reg-email"
+                placeholder="seu@email.com"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
             <div className="form-group">
               <label htmlFor="reg-phone">Telefone</label>
-              <input 
-                type="tel" 
-                id="reg-phone" 
-                placeholder="11999999999" 
-                maxLength="11" 
-                required 
+              <input
+                type="tel"
+                id="reg-phone"
+                placeholder="(11) 99999-9999"
+                required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
             </div>
             <div className="form-group">
               <label htmlFor="reg-password">Senha</label>
-              <input 
-                type="password" 
-                id="reg-password" 
-                placeholder="Mín. 4 caracteres, 1 maiúscula, 1 caractere especial" 
-                minLength="4" 
-                required 
+              <input
+                type="password"
+                id="reg-password"
+                placeholder="Mín. 4 caracteres, 1 maiúscula, 1 especial"
+                minLength="4"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -86,9 +88,11 @@ export default function Register({ onRegister, navigateTo, showToast }) {
                 Deve conter pelo menos 1 letra maiúscula e 1 caractere especial (ex: @, #, $, !).
               </span>
             </div>
-            <button type="submit" className="btn btn-primary btn-block">Cadastrar</button>
+            <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
+              {loading ? 'Cadastrando...' : 'Cadastrar'}
+            </button>
           </form>
-          
+
           <p className="auth-divider">Já tem conta?</p>
           <button className="btn btn-outline btn-block" onClick={() => navigateTo('login')}>
             Fazer Login

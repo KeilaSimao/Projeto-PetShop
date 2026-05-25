@@ -76,12 +76,19 @@ export default function Header({
             >
               Veterinário
             </a>
-            <a 
-              href="#" 
+            <a
+              href="#"
               className={`nav-link ${currentPage === 'cashback' ? 'active' : ''}`}
               onClick={(e) => { e.preventDefault(); handleNavClick('cashback'); }}
             >
               Cashback
+            </a>
+            <a
+              href="#"
+              className={`nav-link ${currentPage === 'history' ? 'active' : ''}`}
+              onClick={(e) => { e.preventDefault(); handleNavClick('history'); }}
+            >
+              Histórico
             </a>
           </nav>
 
@@ -109,15 +116,15 @@ export default function Header({
                     >
                       💰 Meu Cashback
                     </a>
-                    <a 
-                      href="#" 
-                      onClick={(e) => { 
-                        e.preventDefault(); 
-                        handleNavClick('schedule'); 
-                        setDropdownOpen(false); 
+                    <a
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleNavClick('history');
+                        setDropdownOpen(false);
                       }}
                     >
-                      📅 Meus Agendamentos
+                      📋 Histórico
                     </a>
                     <button 
                       onClick={() => { 
@@ -154,6 +161,7 @@ export default function Header({
         <a href="#" onClick={(e) => { e.preventDefault(); handleNavClick('schedule'); }}>🛁 Banho & Tosa</a>
         <a href="#" onClick={(e) => { e.preventDefault(); handleNavClick('vet'); }}>🩺 Veterinário</a>
         <a href="#" onClick={(e) => { e.preventDefault(); handleNavClick('cashback'); }}>💰 Cashback</a>
+        <a href="#" onClick={(e) => { e.preventDefault(); handleNavClick('history'); }}>📋 Histórico</a>
         
         <div id="mobile-user-area">
           {currentUser ? (

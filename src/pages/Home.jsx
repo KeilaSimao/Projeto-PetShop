@@ -1,9 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PRODUCTS, CATEGORY_COLORS, CATEGORY_LABELS, formatCurrency } from '../data';
 
 export default function Home({ navigateTo, addToCart }) {
-  // First 4 products are featured
   const featuredProducts = PRODUCTS.slice(0, 4);
+  const [quantities, setQuantities] = useState({});
+
+  const getQty = (id) => quantities[id] || 1;
+  const changeQty = (id, delta) =>
+    setQuantities(prev => ({ ...prev, [id]: Math.max(1, (prev[id] || 1) + delta) }));
+  const handleAdd = (id) => {
+    addToCart(id, getQty(id));
+    setQuantities(prev => ({ ...prev, [id]: 1 }));
+  };
 
   return (
     <div style={{ animation: 'fadeInUp .5s ease' }}>
@@ -13,7 +21,8 @@ export default function Home({ navigateTo, addToCart }) {
         <div className="hero-buttons">
           <button className="btn btn-primary" onClick={() => navigateTo('products')}>🛍️ Ver Produtos</button>
           <button className="btn btn-gold" onClick={() => navigateTo('schedule')}>📅 Agendar Banho</button>
-          <button className="btn btn-outline" onClick={() => navigateTo('cashback')}>💰 Meu Cashback</button>
+          <button className="btn btn-gold" onClick={() => navigateTo('cashback')}>💰 Meu Cashback</button>
+          <button className="btn btn-green" onClick={() => navigateTo('history')}>📋 Histórico</button>
         </div>
         
         <div className="hero-features">
@@ -55,9 +64,14 @@ export default function Home({ navigateTo, addToCart }) {
                 <span className="product-category">{CATEGORY_LABELS[p.category]}</span>
                 <h3 className="product-name">{p.name}</h3>
                 <p className="product-description">{p.desc}</p>
+                <span className="product-price">{formatCurrency(p.price)}</span>
                 <div className="product-footer">
-                  <span className="product-price">{formatCurrency(p.price)}</span>
-                  <button className="btn-add-cart" onClick={() => addToCart(p.id)}>+ Carrinho</button>
+                  <div className="qty-selector">
+                    <button className="qty-btn" onClick={() => changeQty(p.id, -1)}>−</button>
+                    <span className="qty-value">{getQty(p.id)}</span>
+                    <button className="qty-btn" onClick={() => changeQty(p.id, +1)}>+</button>
+                  </div>
+                  <button className="btn-add-cart" onClick={() => handleAdd(p.id)}>Adicionar</button>
                 </div>
               </div>
             </div>
@@ -67,15 +81,15 @@ export default function Home({ navigateTo, addToCart }) {
 
       {/* Promo Banner */}
       <section className="promo-banner">
-        <div className="promo-card glass-card">
-          <div>
-            <h3>💰 Programa de <span className="gradient-text">Cashback</span></h3>
-            <p>A cada compra, você recebe 5% de volta! Acumule e use como desconto nas suas próximas compras. É a nossa forma de agradecer sua fidelidade.</p>
-            <button className="btn btn-gold" style={{ marginTop: '16px' }} onClick={() => navigateTo('cashback')}>
-              Ver meu Cashback
-            </button>
-          </div>
-          <span className="promo-icon">🎉</span>
+        <div className="glass-card" style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center', padding: '48px 40px' }}>
+          <span style={{ fontSize: '3rem', display: 'block', marginBottom: '16px' }}>💰</span>
+          <h3 style={{ fontSize: '1.6rem', marginBottom: '12px' }}>Programa de <span className="gradient-text">Cashback</span></h3>
+          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: '24px' }}>
+            A cada compra, você recebe 5% de volta! Acumule e use como desconto nas suas próximas compras. É a nossa forma de agradecer sua fidelidade.
+          </p>
+          <button className="btn btn-gold" onClick={() => navigateTo('cashback')}>
+            Ver meu Cashback
+          </button>
         </div>
       </section>
     </div>

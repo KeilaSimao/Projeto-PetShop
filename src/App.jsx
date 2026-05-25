@@ -3,6 +3,7 @@ import Header from './components/Header';
 import Footer from './components/Footer';
 import CartSidebar from './components/CartSidebar';
 import ToastContainer from './components/ToastContainer';
+import { supabase } from './lib/supabase';
 
 // Pages
 import Home from './pages/Home';
@@ -13,22 +14,45 @@ import Cashback from './pages/Cashback';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Payment from './pages/Payment';
+import History from './pages/History';
 
 import { PRODUCTS, generateId } from './data';
 import './App.css';
 
 // Storage Keys
-const AUTH_USERS_KEY = 'petshop_users';
 const AUTH_SESSION_KEY = 'petshop_session';
 const CART_KEY = 'petshop_cart';
-const SCHEDULE_KEY = 'petshop_schedules';
-const VET_KEY = 'petshop_vet';
 const CASHBACK_KEY = 'petshop_cashback';
+
+const mapSchedule = (row) => ({
+  id: row.id,
+  userEmail: row.user_email,
+  petName: row.pet_name,
+  animal: row.animal,
+  responsibleName: row.responsible_name,
+  serviceId: row.service_id,
+  date: row.date,
+  time: row.time,
+  notes: row.notes,
+  createdAt: row.created_at,
+});
+
+const mapConsultation = (row) => ({
+  id: row.id,
+  userEmail: row.user_email,
+  petName: row.pet_name,
+  animal: row.animal,
+  vetId: row.vet_id,
+  tutor: row.tutor,
+  date: row.date,
+  time: row.time,
+  symptoms: row.symptoms,
+  createdAt: row.created_at,
+});
 
 export default function App() {
   // App General State
   const [currentPage, setCurrentPage] = useState('home');
-  const [users, setUsers] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [cart, setCart] = useState([]);
   const [schedules, setSchedules] = useState([]);
@@ -38,31 +62,26 @@ export default function App() {
   const [useCashback, setUseCashback] = useState(false);
   const [pendingOrder, setPendingOrder] = useState(null);
   const [toasts, setToasts] = useState([]);
+  const [orders, setOrders] = useState([]);
 
-  // 1. Initial Load from LocalStorage
+  // 1. Initial Load
   useEffect(() => {
-    // Users
-    const savedUsers = JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || '[]');
-    setUsers(savedUsers);
-
-    // Session
-    const activeSessionEmail = localStorage.getItem(AUTH_SESSION_KEY);
-    if (activeSessionEmail) {
-      const found = savedUsers.find(u => u.email === activeSessionEmail);
-      if (found) setCurrentUser(found);
-    }
+    const loadSession = async () => {
+      const activeSessionEmail = localStorage.getItem(AUTH_SESSION_KEY);
+      if (activeSessionEmail) {
+        const { data } = await supabase
+          .from('clientes')
+          .select('*')
+          .eq('email', activeSessionEmail)
+          .single();
+        if (data) setCurrentUser(data);
+      }
+    };
+    loadSession();
 
     // Cart
     const savedCart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
     setCart(savedCart);
-
-    // Schedules
-    const savedSchedules = JSON.parse(localStorage.getItem(SCHEDULE_KEY) || '[]');
-    setSchedules(savedSchedules);
-
-    // Consultations
-    const savedConsultations = JSON.parse(localStorage.getItem(VET_KEY) || '[]');
-    setConsultations(savedConsultations);
 
     // Cashback
     const savedCashback = JSON.parse(localStorage.getItem(CASHBACK_KEY) || '{}');
@@ -74,6 +93,27 @@ export default function App() {
       setPendingOrder(JSON.parse(savedPending));
     }
   }, []);
+
+  // Load schedules and consultations when user logs in
+  useEffect(() => {
+    if (!currentUser) {
+      setSchedules([]);
+      setConsultations([]);
+      setOrders([]);
+      return;
+    }
+    const loadUserData = async () => {
+      const [{ data: sched }, { data: consult }, { data: ords }] = await Promise.all([
+        supabase.from('agendamentos').select('*').eq('user_email', currentUser.email).order('created_at', { ascending: false }),
+        supabase.from('consultas').select('*').eq('user_email', currentUser.email).order('created_at', { ascending: false }),
+        supabase.from('pedidos').select('*').eq('user_email', currentUser.email).order('created_at', { ascending: false }),
+      ]);
+      if (sched) setSchedules(sched.map(mapSchedule));
+      if (consult) setConsultations(consult.map(mapConsultation));
+      if (ords) setOrders(ords);
+    };
+    loadUserData();
+  }, [currentUser]);
 
   // 2. Navigation Helper (scrolls to top smoothly)
   const navigateTo = (page) => {
@@ -91,7 +131,8 @@ export default function App() {
       cashback: 'Programa de Cashback 💰 - PetShop Premium',
       login: 'Acesse sua Conta 🔐 - PetShop Premium',
       register: 'Cadastre-se 📝 - PetShop Premium',
-      payment: 'Tela de Pagamento 💳 - PetShop Premium'
+      payment: 'Tela de Pagamento 💳 - PetShop Premium',
+      history: 'Histórico 📋 - PetShop Premium'
     };
     document.title = titles[currentPage] || 'PetShop Premium 🐾';
   }, [currentPage]);
@@ -106,42 +147,51 @@ export default function App() {
   };
 
   // 5. Auth operations
-  const handleLogin = (email, password) => {
-    const matchedUser = users.find(u => u.email === email && u.password === password);
-    if (!matchedUser) {
+  const handleLogin = async (email, password) => {
+    const { data, error } = await supabase
+      .from('clientes')
+      .select('*')
+      .eq('email', email)
+      .eq('password', password)
+      .single();
+
+    if (error || !data) {
       showToast('Email ou senha incorretos!', 'error');
       return;
     }
     localStorage.setItem(AUTH_SESSION_KEY, email);
-    setCurrentUser(matchedUser);
-    showToast(`Bem-vindo(a), ${matchedUser.name}! 🐾`, 'success');
+    setCurrentUser(data);
+    showToast(`Bem-vindo(a), ${data.name}! 🐾`, 'success');
     navigateTo('home');
   };
 
-  const handleRegister = (name, email, phone, password) => {
-    if (users.find(u => u.email === email)) {
+  const handleRegister = async (name, email, phone, password) => {
+    const { data: existing } = await supabase
+      .from('clientes')
+      .select('id')
+      .eq('email', email)
+      .single();
+
+    if (existing) {
       showToast('Este email já está cadastrado!', 'error');
       return;
     }
-    
-    const newUser = {
-      id: generateId(),
-      name,
-      email,
-      phone,
-      password,
-      createdAt: new Date().toISOString()
-    };
 
-    const updatedUsers = [...users, newUser];
-    setUsers(updatedUsers);
-    localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(updatedUsers));
-    
-    // Log user in automatically
+    const { data: newUser, error } = await supabase
+      .from('clientes')
+      .insert({ name, email, phone, password })
+      .select()
+      .single();
+
+    if (error || !newUser) {
+      console.error('Supabase error:', error);
+      showToast(`Erro: ${error?.message || 'Tente novamente.'}`, 'error');
+      return;
+    }
+
     localStorage.setItem(AUTH_SESSION_KEY, email);
     setCurrentUser(newUser);
 
-    // Initialize Cashback Wallet for this user
     const updatedCB = { ...cashbackData };
     if (!updatedCB[email]) {
       updatedCB[email] = { balance: 0, history: [], totalEarned: 0, totalUsed: 0 };
@@ -162,7 +212,7 @@ export default function App() {
   };
 
   // 6. Cart operations
-  const handleAddToCart = (productId) => {
+  const handleAddToCart = (productId, qty = 1) => {
     if (!currentUser) {
       showToast('Faça login para adicionar ao carrinho!', 'warning');
       navigateTo('login');
@@ -172,9 +222,9 @@ export default function App() {
     const updatedCart = [...cart];
     const existingItem = updatedCart.find(i => i.productId === productId);
     if (existingItem) {
-      existingItem.qty += 1;
+      existingItem.qty += qty;
     } else {
-      updatedCart.push({ productId, qty: 1 });
+      updatedCart.push({ productId, qty });
     }
 
     setCart(updatedCart);
@@ -221,7 +271,7 @@ export default function App() {
     navigateTo('payment');
   };
 
-  const handleConfirmPayment = (orderNumber) => {
+  const handleConfirmPayment = async (orderNumber, paymentMethod, deliveryData, finalTotal) => {
     if (!currentUser || !pendingOrder) return;
 
     const email = currentUser.email;
@@ -232,7 +282,6 @@ export default function App() {
 
     const userCB = updatedCB[email];
 
-    // Debit cashback used
     if (pendingOrder.cashbackUsed > 0) {
       userCB.balance -= pendingOrder.cashbackUsed;
       userCB.totalUsed += pendingOrder.cashbackUsed;
@@ -245,7 +294,6 @@ export default function App() {
       });
     }
 
-    // Credit cashback earned
     if (pendingOrder.cashbackEarned > 0) {
       userCB.balance += pendingOrder.cashbackEarned;
       userCB.totalEarned += pendingOrder.cashbackEarned;
@@ -261,39 +309,77 @@ export default function App() {
     setCashbackData(updatedCB);
     localStorage.setItem(CASHBACK_KEY, JSON.stringify(updatedCB));
 
-    // Clear cart
+    // Save order to Supabase
+    const itemsPayload = cart.map(i => ({ productId: i.productId, qty: i.qty }));
+    const { data: savedOrder } = await supabase.from('pedidos').insert({
+      user_email: email,
+      items: itemsPayload,
+      subtotal: pendingOrder.subtotal,
+      cashback_used: pendingOrder.cashbackUsed,
+      total: finalTotal ?? pendingOrder.total,
+      cashback_earned: pendingOrder.cashbackEarned,
+      payment_method: paymentMethod || 'pix',
+      order_number: orderNumber,
+      recipient_name: deliveryData?.recipientName || null,
+      address: deliveryData?.address || null,
+      shipping_method: deliveryData?.shippingMethod || null,
+      shipping_fee: deliveryData?.shippingFee ?? 0,
+    }).select().single();
+
+    if (savedOrder) setOrders(prev => [savedOrder, ...prev]);
+
     setCart([]);
     localStorage.removeItem(CART_KEY);
-    
-    // Clear pending order storage (keep state briefly for Success screen lookup)
     sessionStorage.removeItem('petshop_pending_order');
     setUseCashback(false);
   };
 
   // 7. Appointments & Consultations operations
-  const handleAddSchedule = (sched) => {
-    const updated = [...schedules, sched];
-    setSchedules(updated);
-    localStorage.setItem(SCHEDULE_KEY, JSON.stringify(updated));
+  const handleAddSchedule = async (sched) => {
+    const { data, error } = await supabase
+      .from('agendamentos')
+      .insert({
+        user_email: sched.userEmail,
+        pet_name: sched.petName,
+        animal: sched.animal,
+        responsible_name: sched.responsibleName,
+        service_id: sched.serviceId,
+        date: sched.date,
+        time: sched.time,
+        notes: sched.notes || null,
+      })
+      .select()
+      .single();
+    if (!error && data) setSchedules(prev => [mapSchedule(data), ...prev]);
   };
 
-  const handleCancelSchedule = (id) => {
-    const updated = schedules.filter(s => s.id !== id);
-    setSchedules(updated);
-    localStorage.setItem(SCHEDULE_KEY, JSON.stringify(updated));
+  const handleCancelSchedule = async (id) => {
+    await supabase.from('agendamentos').delete().eq('id', id);
+    setSchedules(prev => prev.filter(s => s.id !== id));
     showToast('Agendamento cancelado.', 'info');
   };
 
-  const handleAddConsultation = (consult) => {
-    const updated = [...consultations, consult];
-    setConsultations(updated);
-    localStorage.setItem(VET_KEY, JSON.stringify(updated));
+  const handleAddConsultation = async (consult) => {
+    const { data, error } = await supabase
+      .from('consultas')
+      .insert({
+        user_email: consult.userEmail,
+        pet_name: consult.petName,
+        animal: consult.animal,
+        vet_id: consult.vetId,
+        tutor: consult.tutor,
+        date: consult.date,
+        time: consult.time,
+        symptoms: consult.symptoms || null,
+      })
+      .select()
+      .single();
+    if (!error && data) setConsultations(prev => [mapConsultation(data), ...prev]);
   };
 
-  const handleCancelConsultation = (id) => {
-    const updated = consultations.filter(c => c.id !== id);
-    setConsultations(updated);
-    localStorage.setItem(VET_KEY, JSON.stringify(updated));
+  const handleCancelConsultation = async (id) => {
+    await supabase.from('consultas').delete().eq('id', id);
+    setConsultations(prev => prev.filter(c => c.id !== id));
     showToast('Consulta cancelada.', 'info');
   };
 
@@ -354,6 +440,19 @@ export default function App() {
             onRegister={handleRegister} 
             navigateTo={navigateTo} 
             showToast={showToast} 
+          />
+        );
+      case 'history':
+        return (
+          <History
+            isLoggedIn={!!currentUser}
+            currentUser={currentUser}
+            schedules={schedules}
+            consultations={consultations}
+            orders={orders}
+            removeSchedule={handleCancelSchedule}
+            removeConsultation={handleCancelConsultation}
+            navigateTo={navigateTo}
           />
         );
       case 'payment':

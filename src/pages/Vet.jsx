@@ -1,17 +1,10 @@
-import React, { useState } from 'react';
-import { 
-  VETS, 
-  VET_TIMES, 
-  CONSULTATION_REASONS, 
-  generateId 
-} from '../data';
+import React, { useState, useEffect, useRef } from 'react';
+import { supabase } from '../lib/supabase';
+import { VETS, VET_TIMES, generateId } from '../data';
 
-const ANIMAL_EMOJIS = {
-  cachorro: '🐕',
-  gato: '🐈',
-  ave: '🐦',
-  roedor: '🐹',
-  outro: '🐾'
+const tipoIcon = (tipo) => {
+  const map = { cachorro: '🐕', gato: '🐈', ave: '🦜', roedor: '🐹' };
+  return map[tipo] || '🐾';
 };
 
 export default function Vet({
@@ -23,15 +16,90 @@ export default function Vet({
   navigateTo,
   showToast
 }) {
-  const [petName, setPetName] = useState('');
-  const [animal, setAnimal] = useState('');
-  const [vetId, setVetId] = useState('');
-  const [reason, setReason] = useState('');
+  const [selectedVet, setSelectedVet] = useState(null);
+  const [animais, setAnimais] = useState([]);
+  const [selectedAnimal, setSelectedAnimal] = useState(null);
+  const [selectedTutor, setSelectedTutor] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [symptoms, setSymptoms] = useState('');
+  const formRef = useRef(null);
 
-  // If not logged in, show lock page
+  useEffect(() => {
+    if (isLoggedIn) loadAnimais();
+  }, [isLoggedIn]);
+
+  const loadAnimais = async () => {
+    const { data, error } = await supabase
+      .from('animais')
+      .select('*')
+      .order('nome');
+    if (!error && data) setAnimais(data);
+  };
+
+  const handleSelectVet = (vet) => {
+    setSelectedVet(vet);
+    setSelectedAnimal(null);
+    setSelectedTutor('');
+    setDate('');
+    setTime('');
+    setSymptoms('');
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+  };
+
+  const handleAnimalChange = (id) => {
+    const animal = animais.find(a => a.id === id) || null;
+    setSelectedAnimal(animal);
+    setSelectedTutor('');
+  };
+
+  const today = new Date().toISOString().split('T')[0];
+  const userConsultations = consultations.filter(c => c.userEmail === currentUser?.email);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!selectedAnimal || !selectedTutor || !date || !time) {
+      showToast('Preencha todos os campos obrigatórios!', 'warning');
+      return;
+    }
+    const conflict = consultations.find(
+      c => c.vetId === selectedVet.id && c.date === date && c.time === time
+    );
+    if (conflict) {
+      showToast('Este veterinário já tem consulta neste horário! Escolha outro.', 'error');
+      return;
+    }
+    addConsultation({
+      id: generateId(),
+      userEmail: currentUser.email,
+      petName: selectedAnimal.nome,
+      animal: selectedAnimal.tipo,
+      vetId: selectedVet.id,
+      date,
+      time,
+      symptoms,
+      tutor: selectedTutor,
+      createdAt: new Date().toISOString()
+    });
+    showToast(`Consulta agendada para ${selectedAnimal.nome} com ${selectedVet.name}! 🩺`, 'success');
+    setSelectedVet(null);
+    setSelectedAnimal(null);
+    setSelectedTutor('');
+    setDate('');
+    setTime('');
+    setSymptoms('');
+  };
+
+  const getVetDetails = (id) => VETS.find(v => v.id === id);
+
+  const formatDateStr = (dateVal) => {
+    try {
+      const [y, m, d] = dateVal.split('-');
+      return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    } catch { return dateVal; }
+  };
+
+  // Not logged in
   if (!isLoggedIn) {
     return (
       <section className="page-section">
@@ -51,224 +119,167 @@ export default function Vet({
     );
   }
 
-  const today = new Date().toISOString().split('T')[0];
-  const userConsultations = consultations.filter(c => c.userEmail === currentUser.email);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    if (!petName || !animal || !vetId || !reason || !date || !time) {
-      showToast('Preencha todos os campos obrigatórios!', 'warning');
-      return;
-    }
-
-    // Check for doctor conflicts (doctor + date + time)
-    const conflict = consultations.find(c => c.vetId === vetId && c.date === date && c.time === time);
-    if (conflict) {
-      showToast('Este veterinário já tem consulta neste horário! Escolha outro.', 'error');
-      return;
-    }
-
-    const newConsultation = {
-      id: generateId(),
-      userEmail: currentUser.email,
-      petName,
-      animal,
-      vetId,
-      reason,
-      date,
-      time,
-      symptoms,
-      createdAt: new Date().toISOString()
-    };
-
-    addConsultation(newConsultation);
-    showToast(`Consulta agendada para ${petName}! 🩺`, 'success');
-
-    // Reset Form
-    setPetName('');
-    setAnimal('');
-    setVetId('');
-    setReason('');
-    setDate('');
-    setTime('');
-    setSymptoms('');
-  };
-
-  const getVetDetails = (id) => {
-    return VETS.find(v => v.id === id);
-  };
-
-  const formatDateStr = (dateVal) => {
-    try {
-      const parts = dateVal.split('-');
-      const d = new Date(parts[0], parts[1] - 1, parts[2]);
-      return d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-    } catch (err) {
-      return dateVal;
-    }
-  };
-
   return (
     <section className="page-section">
       <div className="section-header">
         <h1>🩺 Consulta <span className="gradient-text">Veterinária</span></h1>
-        <p className="section-subtitle">Nossos profissionais cuidam da saúde do seu pet</p>
+        <p className="section-subtitle">Selecione um veterinário para agendar</p>
       </div>
 
-      {/* Available Veterinarians */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: '16px', marginBottom: '40px' }}>
+      {/* ── Vet Cards ── */}
+      <div style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        gap: '16px',
+        marginBottom: '40px'
+      }}>
         {VETS.map(v => (
-          <div key={v.id} className="glass-card" style={{ textAlign: 'center', padding: '20px' }}>
-            <span style={{ fontSize: '2.5rem', display: 'block', marginBottom: '8px' }}>{v.emoji}</span>
-            <h4>{v.name}</h4>
-            <p style={{ fontSize: '.85rem', color: 'var(--accent-light)' }}>{v.specialty}</p>
+          <div
+            key={v.id}
+            className="glass-card"
+            onClick={() => handleSelectVet(v)}
+            style={{
+              textAlign: 'center',
+              padding: '28px 16px',
+              cursor: 'pointer',
+              width: '180px',
+              border: selectedVet?.id === v.id
+                ? '2px solid var(--accent)'
+                : '1px solid var(--glass-border)',
+              transform: selectedVet?.id === v.id ? 'translateY(-4px)' : undefined,
+              boxShadow: selectedVet?.id === v.id ? '0 8px 32px rgba(139,92,246,.3)' : undefined,
+              transition: 'all 0.25s ease'
+            }}
+          >
+            <span style={{ fontSize: '2.8rem', display: 'block', marginBottom: '10px' }}>{v.emoji}</span>
+            <h4 style={{ fontSize: '1rem', color: 'var(--text-primary)' }}>{v.name}</h4>
+            {selectedVet?.id === v.id && (
+              <span style={{ fontSize: '0.75rem', color: 'var(--accent-light)', marginTop: '6px', display: 'block' }}>
+                Selecionado ✓
+              </span>
+            )}
           </div>
         ))}
       </div>
 
-      <div className="schedule-grid">
-        {/* Booking Form */}
-        <div className="glass-card">
-          <h3 style={{ marginBottom: '20px' }}>📋 Agendar Consulta</h3>
-          <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label htmlFor="vet-pet">Nome do Pet</label>
-              <input 
-                type="text" 
-                id="vet-pet" 
-                placeholder="Ex: Rex, Luna..." 
-                required 
-                value={petName}
-                onChange={(e) => setPetName(e.target.value)}
-              />
-            </div>
+      {/* ── Booking Form ── */}
+      {selectedVet && (
+        <div ref={formRef} style={{ maxWidth: '580px', margin: '0 auto' }}>
+          <div className="glass-card">
+            <h3 style={{ marginBottom: '6px' }}>
+              {selectedVet.emoji} Agenda — {selectedVet.name}
+            </h3>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '24px' }}>
+              Preencha os dados abaixo para confirmar a consulta
+            </p>
 
-            <div className="form-group">
-              <label htmlFor="vet-animal">Tipo de Animal</label>
-              <select 
-                id="vet-animal" 
-                required
-                value={animal}
-                onChange={(e) => setAnimal(e.target.value)}
-              >
-                <option value="">Selecione...</option>
-                <option value="cachorro">🐕 Cachorro</option>
-                <option value="gato">🐈 Gato</option>
-                <option value="ave">🐦 Ave</option>
-                <option value="roedor">🐹 Roedor</option>
-                <option value="outro">🐾 Outro</option>
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="vet-doctor">Veterinário</label>
-              <select 
-                id="vet-doctor" 
-                required
-                value={vetId}
-                onChange={(e) => setVetId(e.target.value)}
-              >
-                <option value="">Selecione...</option>
-                {VETS.map(v => (
-                  <option key={v.id} value={v.id}>
-                    {v.emoji} {v.name} - {v.specialty}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="vet-reason">Motivo da Consulta</label>
-              <select 
-                id="vet-reason" 
-                required
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              >
-                <option value="">Selecione...</option>
-                {CONSULTATION_REASONS.map(r => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-row">
+            <form onSubmit={handleSubmit}>
               <div className="form-group">
-                <label htmlFor="vet-date">Data</label>
-                <input 
-                  type="date" 
-                  id="vet-date" 
-                  min={today} 
-                  required 
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="vet-time">Horário</label>
-                <select 
-                  id="vet-time" 
+                <label>Animal</label>
+                <select
                   required
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
+                  value={selectedAnimal?.id || ''}
+                  onChange={e => handleAnimalChange(e.target.value)}
                 >
-                  <option value="">Selecione...</option>
-                  {VET_TIMES.map(t => (
-                    <option key={t} value={t}>{t}</option>
+                  <option value="">Selecione o animal...</option>
+                  {animais.map(a => (
+                    <option key={a.id} value={a.id}>
+                      {tipoIcon(a.tipo)} {a.nome}{a.raca ? ` (${a.raca})` : ''}
+                    </option>
+                  ))}
+                </select>
+                {animais.length === 0 && (
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '6px', display: 'block' }}>
+                    Nenhum animal cadastrado. Cadastre em{' '}
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('schedule')}
+                      style={{ background: 'none', border: 'none', color: 'var(--accent-light)', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
+                    >
+                      Banho & Tosa
+                    </button>
+                  </span>
+                )}
+              </div>
+
+              <div className="form-group">
+                <label>Tutor</label>
+                <select
+                  required
+                  value={selectedTutor}
+                  onChange={e => setSelectedTutor(e.target.value)}
+                  disabled={!selectedAnimal}
+                >
+                  <option value="">Selecione o tutor...</option>
+                  {selectedAnimal?.tutores?.map((t, i) => (
+                    <option key={i} value={t}>{t}</option>
                   ))}
                 </select>
               </div>
-            </div>
 
-            <div className="form-group">
-              <label htmlFor="vet-symptoms">Descreva os sintomas (opcional)</label>
-              <textarea 
-                id="vet-symptoms" 
-                placeholder="Descreva o que seu pet está sentindo..." 
-                rows="3"
-                value={symptoms}
-                onChange={(e) => setSymptoms(e.target.value)}
-              ></textarea>
-            </div>
-
-            <button type="submit" className="btn btn-primary btn-block">Agendar Consulta</button>
-          </form>
-        </div>
-
-        {/* Consultations List */}
-        <div>
-          <h3 style={{ marginBottom: '16px' }}> Meus Agendamentos</h3>
-          <div className="appointments-list">
-            {userConsultations.length === 0 ? (
-              <div className="glass-card empty-state">
-                <span className="empty-state-icon">🩺</span>
-                <p>Nenhuma consulta agendada</p>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Data</label>
+                  <input
+                    type="date"
+                    min={today}
+                    required
+                    value={date}
+                    onChange={e => setDate(e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Horário</label>
+                  <select
+                    required
+                    value={time}
+                    onChange={e => setTime(e.target.value)}
+                  >
+                    <option value="">Selecione...</option>
+                    {VET_TIMES.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            ) : (
-              userConsultations.map(c => {
-                const vet = getVetDetails(c.vetId);
-                const animalEmoji = ANIMAL_EMOJIS[c.animal] || '🐾';
-                return (
-                  <div key={c.id} className="glass-card appointment-card">
-                    <span className="appointment-icon">🩺</span>
-                    <div className="appointment-info">
-                      <h4>{animalEmoji} {c.petName}</h4>
-                      <p><strong>{vet ? vet.name : 'Veterinário'}</strong> — {vet ? vet.specialty : ''}</p>
-                      <p>Motivo: {c.reason}</p>
-                      <p className="appointment-date">📅 {formatDateStr(c.date)} às {c.time}</p>
-                      {c.symptoms && <p style={{ fontStyle: 'italic', marginTop: '4px' }}>"{c.symptoms}"</p>}
-                    </div>
-                    <div className="appointment-actions">
-                      <button className="btn btn-danger btn-sm" onClick={() => removeConsultation(c.id)}>Cancelar</button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
+
+              <div className="form-group">
+                <label>Sintomas / Motivo da consulta</label>
+                <textarea
+                  rows="4"
+                  placeholder="Descreva os sintomas ou motivo da consulta..."
+                  value={symptoms}
+                  onChange={e => setSymptoms(e.target.value)}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '12px' }}>
+                <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
+                  Confirmar Consulta
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setSelectedVet(null)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+            <p style={{ textAlign: 'center', marginTop: '16px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              Veja suas consultas em{' '}
+              <button
+                type="button"
+                onClick={() => navigateTo('history')}
+                style={{ background: 'none', border: 'none', color: 'var(--accent-light)', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
+              >
+                Histórico
+              </button>
+            </p>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }
